@@ -1306,7 +1306,7 @@ fn completions_length_terminal_does_not_execute_tool_calls() {
     let mut decoder = binding.new_decoder();
     let events = decoder
         .push(
-            b"data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-1\",\"function\":{\"name\":\"search\",\"arguments\":\"{\\\"q\\\":\\\"rust\\\"}\"}}]},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n",
+            b"data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-1\",\"function\":{\"name\":\"search\",\"arguments\":\"{\\\"q\\\":\\\"rust\\\"}\"}},{\"index\":1,\"id\":\"call-2\",\"function\":{\"name\":\"read\",\"arguments\":\"{\\\"path\\\":\\\"a.rs\\\"}\"}}]},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n",
         )
         .unwrap();
     assert!(
@@ -1320,6 +1320,42 @@ fn completions_length_terminal_does_not_execute_tool_calls() {
             status: TerminalStatus::Length
         })
     ));
+}
+
+#[test]
+fn completions_length_terminal_accepts_truncated_tool_arguments() {
+    let binding = completions_binding("standard");
+    let mut decoder = binding.new_decoder();
+    let events = decoder
+        .push(
+            b"data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-1\",\"function\":{\"name\":\"read\",\"arguments\":\"{\\\"path\\\":\\\"fixture\"}}]},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n",
+        )
+        .unwrap();
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, ModelEvent::ToolDone { .. }))
+    );
+    assert!(matches!(
+        events.last(),
+        Some(ModelEvent::Terminal {
+            status: TerminalStatus::Length
+        })
+    ));
+}
+
+#[test]
+fn completions_stream_error_scalar_fails_with_provider_message() {
+    let binding = completions_binding("standard");
+    let mut decoder = binding.new_decoder();
+    let events = decoder
+        .push(b"data: {\"error\":\"rate limited\"}\n\n")
+        .unwrap();
+    let Some(ModelEvent::Failure(failure)) = events.last() else {
+        panic!("expected a failure event");
+    };
+    assert_eq!(failure.detail(), "rate limited");
+    assert!(decoder.finish().unwrap().is_empty());
 }
 
 #[test]

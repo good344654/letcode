@@ -1587,10 +1587,19 @@ impl CompletionsDecoder {
                         .with_code("malformed_json")
                         .with_detail(error.to_string())
                 })?;
-            if parsed.error.is_some() {
+            if let Some(error) = parsed.error {
+                let raw = error.clone();
+                let error = serde_json::from_value::<ResponsesError>(error)
+                    .ok()
+                    .or_else(|| {
+                        Some(ResponsesError {
+                            message: Some(raw),
+                            ..ResponsesError::default()
+                        })
+                    });
                 output.push(ModelEvent::Failure(error_failure(
                     FailurePhase::Decode,
-                    parsed.error,
+                    error,
                 )));
                 self.done = true;
                 continue;
@@ -1870,7 +1879,7 @@ struct CompletionsStreamChunk {
     #[serde(default)]
     usage: Option<CompletionsUsage>,
     #[serde(default)]
-    error: Option<ResponsesError>,
+    error: Option<Value>,
 }
 #[derive(Debug, Deserialize, Default)]
 struct CompletionsChoice {
